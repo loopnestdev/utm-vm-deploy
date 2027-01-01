@@ -1,0 +1,25 @@
+---
+# driver.yml:
+#   - Loads the VirtioFS or 9p kernel module
+#   - Minimal Ubuntu kernels keep these modules in a separate package, which is installed when needed
+- name: Load the driver
+  ansible.builtin.command:
+    argv: [modprobe, "{{ guest_fs[guest_hypervisor].module }}"]
+  changed_when: false
+  register: guest_reg_driver
+  failed_when:
+    - guest_reg_driver.rc != 0
+    - ansible_facts['distribution'] != 'Ubuntu'
+
+- name: Install the extra kernel modules
+  when: guest_reg_driver.rc | default(0) != 0
+  block:
+    - name: Install the package for the running kernel
+      ansible.builtin.package:
+        name: "linux-modules-extra-{{ ansible_facts['kernel'] }}"
+        state: present
+
+    - name: Load the driver again
+      ansible.builtin.command:
+        argv: [modprobe, "{{ guest_fs[guest_hypervisor].module }}"]
+      changed_when: false

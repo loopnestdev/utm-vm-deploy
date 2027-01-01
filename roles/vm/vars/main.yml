@@ -1,0 +1,14 @@
+---
+# Values derived from the configuration:
+#   - Paths have ~ expanded and trailing slashes removed
+#   - default(..., true) also covers keys that are present but left blank
+vm_iso_path: "{{ vm_iso | default('', true) | expanduser }}"
+vm_location_path: "{{ vm_location | default('', true) | expanduser | regex_replace('/+$', '') }}"
+vm_bundle: "{{ vm_location_path ~ '/' ~ vm_name ~ '.utm' if vm_location_path else '' }}"
+vm_share_paths: "{{ vm_shares | default([], true) | map(attribute='path') | map('expanduser') | map('regex_replace', '/+$', '') | list }}"
+vm_share_root_path: "{{ vm_share_root | default('', true) | expanduser | regex_replace('/+$', '') }}"
+vm_guest_ssh_key_path: "{{ vm_guest_ssh_key | default('', true) | expanduser }}"
+vm_hostname: "{{ vm_name | lower | regex_replace('[^a-z0-9]+', '-') | regex_replace('^-|-$', '') }}"
+
+# What UTM itself shares: the parent folder when one is set, otherwise each folder
+vm_host_shares: "{{ [vm_share_root_path] if vm_share_root_path else vm_share_paths }}"

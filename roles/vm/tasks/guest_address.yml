@@ -1,0 +1,88 @@
+---
+# guest_address.yml:
+#   - Used by guest.yml to find the guest and add it to the utm_guest group
+#   - Without vm_guest_host, tries the DHCP leases for the VM's MAC address (shared network), then <host name>.local
+#   - Keeps only an address that answers on the SSH port, because old leases stay listed for a while
+- name: Check that the guest can be configured
+  ansible.builtin.assert:
+    that:
+      - vm_os == 'linux'
+      - vm_guest_user | default('', true) | length > 0
+    fail_msg: guest.yml needs a Linux guest and vm_guest_user
+    quiet: true
+
+- name: Look up the guest's address
+  when: not vm_guest_host
+  block:
+    - name: Check access to UTM
+      ansible.builtin.include_tasks: access.yml
+
+    - name: Find the VM
+      ansible.builtin.include_tasks: find.yml
+
+    - name: Check that the VM exists
+      ansible.builtin.assert:
+        that: vm_exists
+        fail_msg: "UTM has no VM named '{{ vm_name }}'. Run create.yml first"
+        quiet: true
+
+    - name: Read the VM's MAC address
+      ansible.builtin.command:
+        argv: [osascript, "{{ role_path }}/files/get_vm.applescript", "{{ vm_uuid }}"]
+      register: vm_reg_mac
+      changed_when: false
+      check_mode: false
+
+    - name: Read the DHCP leases for shared networks
+      ansible.builtin.command:
+        argv: [cat, /var/db/dhcpd_leases]
+      register: vm_reg_leases
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+- name: List the possible addresses
+  ansible.builtin.set_fact:
+    vm_addresses: "{{ [vm_guest_host] if vm_guest_host else vm_from_leases + [vm_hostname ~ '.local'] }}"
+  vars:
+    # macOS prints MAC addresses without leading zeros
+    vm_mac: >-
+      {{ vm_reg_mac.stdout_lines | default([]) | select('match', 'address=') | map('regex_replace', '^address=', '')
+         | first | default('unknown', true) | lower | regex_replace('(^|:)0', '\1') }}
+    vm_from_leases: "{{ vm_reg_leases.stdout | default('') | regex_findall('ip_address=([0-9.]+)\\s+hw_address=1,' ~ vm_mac ~ '\\s') }}"
+
+- name: Test the SSH port
+  ansible.builtin.command:
+    argv: [nc, -z, -G, "3", "{{ item }}", "22"]
+  loop: "{{ vm_addresses }}"
+  register: vm_reg_ssh
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Check that SSH answers
+  ansible.builtin.assert:
+    that: vm_reg_ssh.results | selectattr('rc', 'equalto', 0) | length > 0
+    fail_msg: >-
+      SSH does not answer at {{ vm_addresses | join(' or ') }}. Check that the VM is running and that its address is right:
+      run "ip -4 addr" in the guest and set vm_guest_host. To turn SSH on, run "sudo systemctl enable --now sshd" there.
+      If both are fine, allow the app you run Ansible from in System Settings > Privacy & Security > Local Network,
+      then quit and reopen it.
+    quiet: true
+
+- name: Read this Mac's user and group IDs
+  ansible.builtin.command:
+    argv: [id, "{{ item }}"]
+  loop: [-u, -g]
+  register: vm_reg_ids
+  changed_when: false
+  check_mode: false
+
+- name: Add the guest to the inventory
+  ansible.builtin.add_host:
+    name: "{{ (vm_reg_ssh.results | selectattr('rc', 'equalto', 0) | first).item }}"
+    groups: utm_guest
+    ansible_user: "{{ vm_guest_user }}"
+    guest_host_uid: "{{ vm_reg_ids.results[0].stdout }}"
+    guest_host_gid: "{{ vm_reg_ids.results[1].stdout }}"
+  changed_when: false

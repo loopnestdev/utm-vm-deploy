@@ -1,0 +1,113 @@
+---
+# relocate.yml:
+#   - Exports the staging VM, gives the copy its own name and UUID, and registers the copy in UTM
+#   - Removes the staging VM last, once UTM lists the copy, and only if vm_keep_staging is false
+- name: Remember the staging VM
+  ansible.builtin.set_fact:
+    vm_staging_uuid: "{{ vm_uuid }}"
+
+- name: Create a staging folder
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: utm-vm-
+  register: vm_reg_staging
+  when: vm_bundle | length == 0
+
+- name: Choose where to export to
+  ansible.builtin.set_fact:
+    vm_export: "{{ vm_bundle if vm_bundle else vm_reg_staging.path ~ '/' ~ vm_name ~ '.utm' }}"
+
+- name: Create the target folder
+  ansible.builtin.file:
+    path: "{{ vm_export | dirname }}"
+    state: directory
+    mode: "0700"
+  when: not (vm_export | dirname) is exists
+
+- name: Export the staging VM
+  ansible.builtin.command:
+    argv: [osascript, "{{ role_path }}/files/export_vm.applescript", "{{ vm_staging_uuid }}", "{{ vm_export }}"]
+    creates: "{{ vm_export }}"
+
+- name: Look for the exported configuration
+  ansible.builtin.stat:
+    path: "{{ vm_export }}/config.plist"
+    get_checksum: false
+  register: vm_reg_export
+
+- name: Check the export
+  ansible.builtin.assert:
+    that: vm_reg_export.stat.exists
+    fail_msg: "UTM did not export the VM to {{ vm_export }}. The staging VM is still in UTM"
+    quiet: true
+
+- name: Give the copy its own identity
+  ansible.builtin.command:
+    argv: [plutil, -replace, "Information.{{ item.key }}", -string, "{{ item.value }}", "{{ vm_export }}/config.plist"]
+  loop:
+    - key: Name
+      value: "{{ vm_name }}"
+    - key: UUID
+      value: "{{ 99999999 | random | string | to_uuid(namespace=vm_staging_uuid) | upper }}"
+  loop_control:
+    label: "{{ item.key }}"
+  changed_when: true
+
+- name: Turn on the keyboard and mouse
+  ansible.builtin.command:
+    argv: [plutil, -replace, "Virtualization.{{ item.key }}", -string, "{{ item.value }}", "{{ vm_export }}/config.plist"]
+  loop:
+    - key: Keyboard
+      value: Generic
+    - key: Pointer
+      value: Mouse
+  loop_control:
+    label: "{{ item.key }}"
+  changed_when: true
+  when:
+    - vm_os == 'linux'
+    - vm_hypervisor == 'apple'
+
+- name: Import the VM into UTM's default storage
+  ansible.builtin.command:
+    argv: [osascript, "{{ role_path }}/files/import_vm.applescript", "{{ vm_export }}"]
+  changed_when: true
+  when: vm_bundle | length == 0
+
+- name: Open the VM at its own location
+  ansible.builtin.command:
+    argv: [open, -a, "{{ vm_utm_app }}", "{{ vm_export }}"]
+  changed_when: true
+  when: vm_bundle | length > 0
+
+- name: Wait for UTM to list the VM
+  ansible.builtin.command:
+    argv: ["{{ vm_utmctl }}", list]
+  register: vm_reg_wait
+  changed_when: false
+  until: vm_reg_wait.rc == 0 and vm_reg_wait.stdout is search('(?m)\s' ~ (vm_name | regex_escape) ~ '\s*$')
+  retries: 15
+  delay: 2
+
+- name: Find the VM again
+  ansible.builtin.include_tasks: find.yml
+
+- name: Remove the staging folder
+  ansible.builtin.file:
+    path: "{{ vm_reg_staging.path }}"
+    state: absent
+  when: vm_bundle | length == 0
+
+- name: Check that the copy is separate from the staging VM
+  ansible.builtin.assert:
+    that:
+      - vm_exists
+      - vm_uuid | upper != vm_staging_uuid | upper
+    fail_msg: "UTM did not register a separate copy of the VM. The staging VM is still in UTM"
+    quiet: true
+
+- name: Remove the staging VM
+  ansible.builtin.command:
+    argv: ["{{ vm_utmctl }}", delete, "{{ vm_staging_uuid }}"]
+  changed_when: true
+  when: not vm_keep_staging

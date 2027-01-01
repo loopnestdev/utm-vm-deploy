@@ -1,0 +1,42 @@
+---
+# create.yml:
+#   - Runs only when UTM has no VM with this name
+#   - UTM always creates in its default storage, so a VM with a custom location is made from a staging VM
+#   - Linux VMs on Apple Virtualization also use a staging VM, to turn on their keyboard and mouse
+- name: Decide whether a staging VM is needed
+  ansible.builtin.set_fact:
+    vm_staged: "{{ vm_bundle | length > 0 or (vm_os == 'linux' and vm_hypervisor == 'apple') }}"
+
+- name: Create the VM in UTM
+  ansible.builtin.command:
+    argv:
+      - osascript
+      - "{{ role_path }}/files/create_vm.applescript"
+      - "{{ vm_name ~ ' (staging)' if vm_staged else vm_name }}"
+      - "{{ vm_hypervisor }}"
+      - "{{ vm_os }}"
+      - "{{ vm_arch }}"
+      - "{{ vm_cpus }}"
+      - "{{ vm_memory_mib }}"
+      - "{{ vm_disk_gib | int * 1024 }}"
+      - "{{ vm_network }}"
+      - "{{ vm_interface }}"
+      - "{{ vm_iso_path if vm_os == 'macos' else '' }}"
+  register: vm_reg_create
+  changed_when: true
+
+- name: Remember the new VM
+  ansible.builtin.set_fact:
+    vm_uuid: "{{ vm_reg_create.stdout | trim }}"
+
+- name: Install macOS
+  ansible.builtin.include_tasks: install_macos.yml
+  when: vm_os == 'macos'
+
+- name: Build the VM from the staging VM
+  ansible.builtin.include_tasks: relocate.yml
+  when: vm_staged
+
+- name: Remember that the VM is new
+  ansible.builtin.set_fact:
+    vm_created: true

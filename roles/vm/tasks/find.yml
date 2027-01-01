@@ -1,0 +1,25 @@
+---
+# find.yml:
+#   - Sets vm_exists and vm_uuid from the VM's name
+#   - Uses "utmctl list", because "utmctl status" also reports "not found" when macOS blocks the request
+- name: List the VMs in UTM
+  ansible.builtin.command:
+    argv: ["{{ vm_utmctl }}", list]
+  register: vm_reg_list
+  changed_when: false
+  check_mode: false
+
+- name: Look up the VM by name
+  ansible.builtin.set_fact:
+    vm_matches: "{{ vm_reg_list.stdout | regex_findall('(?m)^([0-9A-Fa-f-]{36})\\s+\\S+\\s+' ~ (vm_name | regex_escape) ~ '\\s*$') }}"
+
+- name: Check that the name is unique
+  ansible.builtin.assert:
+    that: vm_matches | length <= 1
+    fail_msg: "UTM has {{ vm_matches | length }} VMs named '{{ vm_name }}'. Rename the others first"
+    quiet: true
+
+- name: Remember the VM
+  ansible.builtin.set_fact:
+    vm_exists: "{{ vm_matches | length == 1 }}"
+    vm_uuid: "{{ vm_matches | first | default('') }}"

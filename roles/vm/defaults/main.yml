@@ -1,0 +1,45 @@
+---
+vm_arch: aarch64
+vm_location: ""
+vm_iso: ""
+vm_bridge_interface: ""
+vm_shares: []
+vm_share_root: ""
+vm_start: true
+
+# Attach vm_iso to a VM that already exists, for example to reinstall it
+vm_attach_iso: false
+
+# Keep "<vm_name> (staging)" in UTM instead of deleting it once the real VM is registered
+vm_keep_staging: false
+
+# Unattended Fedora installation
+vm_kickstart: false
+vm_kickstart_packages:
+  - "@^workstation-product-environment"
+vm_guest_ssh_key: ""
+vm_guest_password_hash: ""
+vm_locale: en_US.UTF-8
+vm_keyboard: us
+vm_timezone: ""
+
+# 1 hour for the installer to download packages and finish
+vm_kickstart_retries: 180
+vm_kickstart_delay: 20
+
+# Set to false only to debug the password check
+vm_hide_secrets: true
+
+# SELinux mode in the guest. Empty keeps the guest's own setting
+vm_selinux: ""
+
+# vm_guest_user is used by Kickstart and guest.yml, vm_guest_host only by guest.yml
+vm_guest_host: ""
+vm_guest_user: ""
+
+vm_utm_app: /Applications/UTM.app
+vm_utmctl: "{{ vm_utm_app }}/Contents/MacOS/utmctl"
+
+# 2 hours, which leaves time for UTM to download macOS when vm_iso is empty
+vm_macos_install_retries: 720
+vm_macos_install_delay: 10

@@ -1,0 +1,39 @@
+# =============================================================================
+# fedora-ks.yml — Fedora Workstation VM, installed unattended
+# Usage: ansible-playbook playbooks/create.yml -e @vms/fedora-ks.yml
+#
+# Format rules:
+#   - key: value          (YAML; a JSON file with the same keys also works)
+#   - Lines starting with # are comments
+#   - Blank lines are ignored
+#   - linux.example.yml documents every key
+# =============================================================================
+
+# ── Guest ──
+vm_os: linux
+vm_name: fedora-ks
+vm_hypervisor: apple
+
+# ── Size ──
+vm_cpus: 4
+vm_memory_mib: 8192
+vm_disk_gib: 20
+
+# ── Storage ──
+vm_iso: ~/local/iso/Fedora-Everything-netinst-aarch64-45-1.4.iso
+vm_location: ~/local/utm
+
+# ── Network ──
+vm_network: bridged
+
+# ── Shared folders ──
+vm_shares:
+  - path: ~/local/_shared1
+    mount_point: /mnt/shared1
+  - path: ~/local/_shared2
+    mount_point: /mnt/shared2
+
+# ── Unattended installation ──
+vm_kickstart: true
+vm_guest_user: fedora
+vm_selinux: permissive

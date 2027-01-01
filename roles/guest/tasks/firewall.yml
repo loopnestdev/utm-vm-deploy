@@ -1,0 +1,23 @@
+---
+# firewall.yml:
+#   - Does nothing in guests without firewalld
+#   - Adds the SSH rule before starting firewalld, so the connection Ansible is using is never cut off
+- name: Look for firewalld
+  ansible.builtin.service_facts:
+
+- name: Allow SSH and turn firewalld on
+  when: "'firewalld.service' in ansible_facts['services']"
+  block:
+    - name: Allow SSH through firewalld
+      ansible.posix.firewalld:
+        service: ssh
+        state: enabled
+        permanent: true
+        immediate: "{{ ansible_facts['services']['firewalld.service']['state'] == 'running' }}"
+        offline: true
+
+    - name: Start firewalld now and at boot
+      ansible.builtin.service:
+        name: firewalld
+        state: started
+        enabled: true

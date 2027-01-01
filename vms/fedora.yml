@@ -1,0 +1,126 @@
+# =============================================================================
+# fedora.yml — Fedora Workstation VM, installed by hand from the Live ISO
+# Usage: ansible-playbook playbooks/create.yml -e @vms/fedora.yml
+#
+# Format rules:
+#   - key: value          (YAML; a JSON file with the same keys also works)
+#   - Lines starting with # are comments
+#   - Blank lines are ignored
+#   - vm_shares is a list: start each folder with "- path:"
+#   - ~ is expanded in every path on this Mac
+# =============================================================================
+
+# ── Guest ────────────────────────────────────────────────────────────────────
+
+# linux, macos or windows
+vm_os: linux
+
+# Unique in UTM; also the name of the .utm bundle
+vm_name: fedora-dev
+
+# apple (Apple Virtualization) or qemu. macOS guests need apple, Windows guests need qemu
+vm_hypervisor: apple
+
+# vm_arch:
+# Rules:
+#   Required?              No. Omit it unless you emulate another architecture.
+#   Format:                vm_arch: <QEMU architecture>
+#   Default:               aarch64
+#   Permission Required:   None
+#   Purpose:               Run x86_64 guests with qemu. Emulation is much slower than virtualization. Ignored by apple.
+#
+# vm_arch: aarch64
+
+# ── Size ─────────────────────────────────────────────────────────────────────
+
+vm_cpus: 4
+vm_memory_mib: 8192
+
+# Fixed once the VM exists. The file on the Mac grows as the guest uses it
+vm_disk_gib: 20
+
+# ── Storage ──────────────────────────────────────────────────────────────────
+
+# Installer ISO. For a macOS guest, an IPSW file
+vm_iso: ~/local/iso/Fedora-Workstation-Live-45-1.4.aarch64.iso
+
+# vm_location:
+# Rules:
+#   Required?              No. Omit it to keep the VM in UTM's own storage.
+#   Format:                vm_location: <folder>
+#   Default:               UTM's default storage
+#   Permission Required:   None
+#   Purpose:               Keep the VM elsewhere, such as an external drive. The bundle becomes <folder>/<vm_name>.utm.
+#
+vm_location: ~/local/utm/
+
+# ── Network ──────────────────────────────────────────────────────────────────
+
+# shared (Shared Network) or bridged
+vm_network: bridged
+
+# vm_bridge_interface:
+# Rules:
+#   Required?              No. Only used when vm_network is bridged.
+#   Format:                vm_bridge_interface: <interface>
+#   Default:               This Mac's Wi-Fi interface
+#   Permission Required:   None
+#   Purpose:               Bridge to another interface, such as Ethernet.
+#
+# vm_bridge_interface: en4
+
+# ── Shared folders ───────────────────────────────────────────────────────────
+
+# vm_shares:
+# Rules:
+#   Required?              No. Omit it to share nothing.
+#   Format:                A list of path, with optional mount_point and read_only
+#   Default:               mount_point: /mnt/<folder name>, read_only: false
+#   Permission Required:   Read and write access to each folder for the guest
+#   Purpose:               Share Mac folders. mount_point and read_only apply only to Linux guests set up with guest.yml.
+#
+vm_shares:
+  - path: ~/local/_shared1
+    mount_point: /mnt/shared1
+    read_only: false
+  - path: ~/local/_shared2
+    mount_point: /mnt/shared2
+    read_only: false
+
+# vm_share_root:
+# Rules:
+#   Required?              Only for qemu with more than one folder in vm_shares.
+#   Format:                vm_share_root: <parent of every folder in vm_shares>
+#   Default:               Not set
+#   Permission Required:   Read and write access to everything in this folder for the guest
+#   Purpose:               UTM can share only one folder with a qemu guest, so this parent is shared instead.
+#
+# vm_share_root: ~/Shared
+
+# ── After creation ───────────────────────────────────────────────────────────
+
+# vm_start:
+# Rules:
+#   Required?              No.
+#   Format:                vm_start: true or false
+#   Default:               true
+#   Permission Required:   None
+#   Purpose:               Set it to false to leave the VM stopped.
+#
+# vm_start: false
+
+# Login for guest.yml: the user you create while installing Linux
+vm_guest_user: fedora
+
+# vm_guest_host:
+# Rules:
+#   Required?              Only for guest.yml on a bridged VM whose host name is not vm_name.
+#   Format:                vm_guest_host: <IP address or host name>
+#   Default:               The VM's DHCP lease on a shared network, then <vm_name>.local
+#   Permission Required:   SSH access to the guest, and Local Network access for your terminal app
+#   Purpose:               Tell guest.yml where the guest is. Run "ip -4 addr" in the guest to find it.
+#
+# vm_guest_host: 192.168.64.5
+
+# SELinux logs violations without blocking them. Applied by guest.yml
+vm_selinux: permissive

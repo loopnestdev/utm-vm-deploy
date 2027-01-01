@@ -1,0 +1,35 @@
+---
+argument_specs:
+  main:
+    short_description: Mount UTM shared folders at boot in a Linux guest
+    options:
+      guest_hypervisor:
+        type: str
+        required: true
+        choices: [apple, qemu]
+        description: Apple guests use VirtioFS and QEMU guests use VirtFS (9p).
+      guest_shares:
+        type: list
+        elements: dict
+        description: The vm_shares list from the VM configuration.
+      guest_share_root:
+        type: str
+        description: The vm_share_root value from the VM configuration.
+      guest_host_uid:
+        type: int
+        required: true
+        description: Owner of the folders on the Mac.
+      guest_host_gid:
+        type: int
+        required: true
+        description: Group of the folders on the Mac.
+      guest_selinux:
+        type: str
+        choices: ["", enforcing, permissive]
+        description: SELinux mode. Empty leaves it as it is.
+      guest_base_mount:
+        type: path
+        description: Where the whole UTM share is mounted.
+      guest_mount_parent:
+        type: path
+        description: Parent of the default mount points.

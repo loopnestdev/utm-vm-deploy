@@ -1,0 +1,105 @@
+---
+argument_specs:
+  main:
+    short_description: Create or update a UTM virtual machine
+    options:
+      vm_name:
+        type: str
+        required: true
+        description: VM name, unique in UTM.
+      vm_os:
+        type: str
+        required: true
+        choices: [linux, macos, windows]
+        description: Guest operating system.
+      vm_hypervisor:
+        type: str
+        required: true
+        choices: [apple, qemu]
+        description: Apple Virtualization or QEMU.
+      vm_arch:
+        type: str
+        description: QEMU guest architecture.
+      vm_cpus:
+        type: int
+        required: true
+        description: Number of CPU cores.
+      vm_memory_mib:
+        type: int
+        required: true
+        description: Memory in MiB.
+      vm_disk_gib:
+        type: int
+        required: true
+        description: Disk size in GiB.
+      vm_location:
+        type: str
+        description: Folder that will hold the .utm bundle. Empty means UTM's default storage.
+      vm_iso:
+        type: str
+        description: Installer image (ISO, or IPSW for macOS).
+      vm_network:
+        type: str
+        required: true
+        choices: [shared, bridged]
+        description: Shared Network or Bridged.
+      vm_bridge_interface:
+        type: str
+        description: Host interface to bridge to. Empty means the Wi-Fi interface.
+      vm_shares:
+        type: list
+        elements: dict
+        description: Host folders to share with the guest.
+        options:
+          path:
+            type: str
+            required: true
+            description: Folder on this Mac.
+          mount_point:
+            type: str
+            description: Mount point in a Linux guest.
+          read_only:
+            type: bool
+            description: Mount read-only in a Linux guest.
+      vm_share_root:
+        type: str
+        description: Parent folder to share when QEMU needs more than one folder.
+      vm_kickstart:
+        type: bool
+        description: Install Fedora unattended.
+      vm_kickstart_packages:
+        type: list
+        elements: str
+        description: Packages and @groups to install.
+      vm_guest_user:
+        type: str
+        description: Login user in the guest.
+      vm_guest_ssh_key:
+        type: str
+        description: SSH public key file to authorize for vm_guest_user.
+      vm_guest_password_hash:
+        type: str
+        no_log: true
+        description: SHA-512 crypt hash, to skip the password question.
+      vm_locale:
+        type: str
+        description: Guest language.
+      vm_keyboard:
+        type: str
+        description: Guest keyboard layout.
+      vm_timezone:
+        type: str
+        description: Guest time zone. Empty means the same as this Mac.
+      vm_selinux:
+        type: str
+        choices: ["", enforcing, permissive]
+        description: SELinux mode in the guest. Empty keeps the guest's own setting.
+      vm_start:
+        type: bool
+        description: Start the VM when the playbook finishes.
+      vm_attach_iso:
+        type: bool
+        description: Attach vm_iso to a VM that already exists.
+      vm_keep_staging:
+        type: bool
+        description: Keep the temporary VM that some configurations are built from.
