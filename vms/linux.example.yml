@@ -1,0 +1,177 @@
+# =============================================================================
+# linux.example.yml — Linux VM on Apple Virtualization
+# Usage: cp vms/linux.example.yml vms/<name>.yml, edit it, then
+#        ansible-playbook playbooks/create.yml -e @vms/<name>.yml
+#
+# Format rules:
+#   - key: value          (YAML; a JSON file with the same keys also works)
+#   - Lines starting with # are comments
+#   - Blank lines are ignored
+#   - vm_shares is a list: start each folder with "- path:"
+#   - ~ is expanded in every path on this Mac
+# =============================================================================
+
+# ── Guest ────────────────────────────────────────────────────────────────────
+
+# linux, macos or windows
+vm_os: linux
+
+# Unique in UTM; also the name of the .utm bundle
+vm_name: ubuntu-dev
+
+# apple (Apple Virtualization) or qemu. macOS guests need apple, Windows guests need qemu
+vm_hypervisor: apple
+
+# vm_arch:
+# Rules:
+#   Required?              No. Omit it unless you emulate another architecture.
+#   Format:                vm_arch: <QEMU architecture>
+#   Default:               aarch64
+#   Permission Required:   None
+#   Purpose:               Run x86_64 guests with qemu. Emulation is much slower than virtualization. Ignored by apple.
+#
+# vm_arch: x86_64
+
+# ── Size ─────────────────────────────────────────────────────────────────────
+
+vm_cpus: 4
+vm_memory_mib: 8192
+
+# Fixed once the VM exists. The file on the Mac grows as the guest uses it
+vm_disk_gib: 64
+
+# ── Storage ──────────────────────────────────────────────────────────────────
+
+# Installer ISO. For a macOS guest, an IPSW file
+vm_iso: ~/Downloads/ubuntu-server-arm64.iso
+
+# vm_location:
+# Rules:
+#   Required?              No. Omit it to keep the VM in UTM's own storage.
+#   Format:                vm_location: <folder>
+#   Default:               UTM's default storage
+#   Permission Required:   None
+#   Purpose:               Keep the VM elsewhere, such as an external drive. The bundle becomes <folder>/<vm_name>.utm.
+#
+# vm_location: ~/VMs
+
+# ── Network ──────────────────────────────────────────────────────────────────
+
+# shared (Shared Network) or bridged
+vm_network: shared
+
+# vm_bridge_interface:
+# Rules:
+#   Required?              No. Only used when vm_network is bridged.
+#   Format:                vm_bridge_interface: <interface>
+#   Default:               This Mac's Wi-Fi interface
+#   Permission Required:   None
+#   Purpose:               Bridge to another interface, such as Ethernet.
+#
+# vm_bridge_interface: en4
+
+# ── Shared folders ───────────────────────────────────────────────────────────
+
+# vm_shares:
+# Rules:
+#   Required?              No. Omit it to share nothing.
+#   Format:                A list of path, with optional mount_point and read_only
+#   Default:               mount_point: /mnt/<folder name>, read_only: false
+#   Permission Required:   Read and write access to each folder for the guest
+#   Purpose:               Share Mac folders. mount_point and read_only apply only to Linux guests set up with guest.yml.
+#
+# vm_shares:
+#   - path: ~/Projects
+#   - path: ~/Documents/reference
+#     mount_point: /srv/reference
+#     read_only: true
+
+# vm_share_root:
+# Rules:
+#   Required?              Only for qemu with more than one folder in vm_shares.
+#   Format:                vm_share_root: <parent of every folder in vm_shares>
+#   Default:               Not set
+#   Permission Required:   Read and write access to everything in this folder for the guest
+#   Purpose:               UTM can share only one folder with a qemu guest, so this parent is shared instead.
+#
+# vm_share_root: ~/Shared
+
+# ── After creation ───────────────────────────────────────────────────────────
+
+# vm_start:
+# Rules:
+#   Required?              No.
+#   Format:                vm_start: true or false
+#   Default:               true
+#   Permission Required:   None
+#   Purpose:               Set it to false to leave the VM stopped.
+#
+# vm_start: false
+
+# Login user in the guest. Kickstart creates it; otherwise create it yourself while installing Linux
+vm_guest_user: dev
+
+# vm_guest_host:
+# Rules:
+#   Required?              Only for guest.yml on a bridged VM whose host name is not vm_name.
+#   Format:                vm_guest_host: <IP address or host name>
+#   Default:               The VM's DHCP lease on a shared network, then <vm_name>.local
+#   Permission Required:   SSH access to the guest, and Local Network access for your terminal app
+#   Purpose:               Tell guest.yml where the guest is. Run "ip -4 addr" in the guest to find it.
+#
+# vm_guest_host: 192.168.64.5
+
+# vm_selinux:
+# Rules:
+#   Required?              No.
+#   Format:                vm_selinux: enforcing or permissive
+#   Default:               The guest's own setting, which is enforcing on Fedora
+#   Permission Required:   None
+#   Purpose:               permissive logs SELinux violations without blocking them. Applied by Kickstart and guest.yml.
+#
+# vm_selinux: permissive
+
+# ── Unattended Fedora installation ───────────────────────────────────────────
+
+# vm_kickstart:
+# Rules:
+#   Required?              No.
+#   Format:                vm_kickstart: true or false
+#   Default:               false, so you click through the installer yourself
+#   Permission Required:   Internet access for the guest, to download packages
+#   Purpose:               Install Fedora without questions. vm_iso must be a Fedora Everything or Server ISO, not Live.
+#
+# vm_kickstart: true
+
+# vm_kickstart_packages:
+# Rules:
+#   Required?              No. Only used with vm_kickstart.
+#   Format:                A list of packages and @groups, each in quotes
+#   Default:               "@^workstation-product-environment", the Fedora Workstation desktop
+#   Permission Required:   None
+#   Purpose:               Choose what is installed. For a server without a desktop, use the group below.
+#
+# vm_kickstart_packages:
+#   - "@^server-product-environment"
+
+# vm_guest_ssh_key:
+# Rules:
+#   Required?              No. Only used with vm_kickstart. Without it, log in with the password.
+#   Format:                vm_guest_ssh_key: <.pub file>
+#   Default:               Not set
+#   Permission Required:   None
+#   Purpose:               Let this key log in to the guest as vm_guest_user.
+#
+# vm_guest_ssh_key: ~/.ssh/id_ed25519.pub
+
+# vm_locale, vm_keyboard, vm_timezone:
+# Rules:
+#   Required?              No. Only used with vm_kickstart.
+#   Format:                vm_locale: <locale>, vm_keyboard: <layout>, vm_timezone: <Region/City>
+#   Default:               en_US.UTF-8, us, and this Mac's time zone
+#   Permission Required:   None
+#   Purpose:               Set the guest's language, keyboard layout and time zone.
+#
+# vm_locale: en_AU.UTF-8
+# vm_keyboard: us
+# vm_timezone: Australia/Sydney

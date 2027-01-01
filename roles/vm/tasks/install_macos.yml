@@ -1,0 +1,14 @@
+---
+- name: Start the macOS installation
+  ansible.builtin.command:
+    argv: [osascript, "{{ role_path }}/files/install_macos.applescript", "{{ vm_uuid }}", start]
+  changed_when: true
+
+- name: Wait for the macOS installation to finish
+  ansible.builtin.command:
+    argv: [osascript, "{{ role_path }}/files/install_macos.applescript", "{{ vm_uuid }}", query]
+  register: vm_reg_install
+  changed_when: false
+  until: vm_reg_install.rc != 0 or vm_reg_install.stdout == 'done'
+  retries: "{{ vm_macos_install_retries }}"
+  delay: "{{ vm_macos_install_delay }}"

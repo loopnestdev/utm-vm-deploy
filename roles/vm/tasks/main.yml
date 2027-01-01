@@ -1,0 +1,33 @@
+---
+- name: Validate the configuration
+  ansible.builtin.import_tasks: validate.yml
+
+- name: Look for the VM in UTM
+  ansible.builtin.import_tasks: discover.yml
+
+- name: Show what would be created
+  ansible.builtin.debug:
+    msg: >-
+      Would create {{ vm_os }} VM '{{ vm_name }}' ({{ vm_hypervisor }}, {{ vm_cpus }} CPUs, {{ vm_memory_mib }} MiB memory,
+      {{ vm_disk_gib }} GiB disk, {{ vm_network }} network) in {{ vm_bundle | default("UTM's default storage", true) }}
+  when:
+    - ansible_check_mode
+    - not vm_exists
+  changed_when: true
+
+- name: Prepare the unattended installation
+  ansible.builtin.include_tasks: kickstart_password.yml
+  when:
+    - vm_kickstart
+    - not ansible_check_mode
+    - not vm_exists or vm_attach_iso | bool
+
+- name: Create the VM
+  ansible.builtin.include_tasks: create.yml
+  when:
+    - not ansible_check_mode
+    - not vm_exists
+
+- name: Apply settings to the VM
+  ansible.builtin.include_tasks: configure.yml
+  when: vm_exists or not ansible_check_mode

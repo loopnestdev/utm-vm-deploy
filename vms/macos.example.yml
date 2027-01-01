@@ -1,0 +1,35 @@
+# =============================================================================
+# macos.example.yml — macOS VM on Apple Virtualization
+# Usage: cp vms/macos.example.yml vms/<name>.yml, edit it, then
+#        ansible-playbook playbooks/create.yml -e @vms/<name>.yml
+#
+# Format rules:
+#   - key: value          (YAML; a JSON file with the same keys also works)
+#   - Lines starting with # are comments
+#   - Blank lines are ignored
+#   - linux.example.yml documents every key
+# =============================================================================
+
+vm_os: macos
+vm_name: macos-test
+vm_hypervisor: apple
+
+vm_cpus: 4
+vm_memory_mib: 8192
+vm_disk_gib: 80
+
+# vm_iso:
+# Rules:
+#   Required?              No for macOS guests.
+#   Format:                vm_iso: <IPSW file>
+#   Default:               UTM downloads the latest macOS this Mac supports
+#   Permission Required:   None
+#   Purpose:               Install a specific macOS version, or avoid the download.
+#
+# vm_iso: ~/Downloads/macos.ipsw
+
+vm_network: shared
+
+# Shared folders appear in the guest under /Volumes/My Shared Files
+# vm_shares:
+#   - path: ~/Projects

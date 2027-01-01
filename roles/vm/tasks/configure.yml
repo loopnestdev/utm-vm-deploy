@@ -1,0 +1,85 @@
+---
+# configure.yml:
+#   - Compares the VM with the configuration and changes only what differs
+#   - Attaches the installer image to new VMs, or when vm_attach_iso is true
+#   - Covers CPU, memory, network and shared folders; the OS, hypervisor, disk and location are fixed at creation
+- name: Read the VM's current settings
+  ansible.builtin.command:
+    argv: [osascript, "{{ role_path }}/files/get_vm.applescript", "{{ vm_uuid }}"]
+  register: vm_reg_current
+  changed_when: false
+  check_mode: false
+
+- name: Parse the current settings
+  ansible.builtin.set_fact:
+    vm_current: "{{ dict(vm_reg_current.stdout_lines | reject('match', 'share=') | map('split', '=', 1)) }}"
+    vm_current_shares: >-
+      {{ vm_reg_current.stdout_lines | select('match', 'share=') | map('regex_replace', '^share=', '')
+         | map('regex_replace', '/+$', '') | list }}
+
+- name: Check that the VM matches what is fixed at creation
+  ansible.builtin.assert:
+    that:
+      - vm_current.backend == vm_hypervisor
+      - not vm_bundle or (vm_current.file | regex_replace('/+$', '') | realpath) == (vm_bundle | realpath)
+    fail_msg: >-
+      '{{ vm_name }}' already exists with hypervisor {{ vm_current.backend }} at {{ vm_current.file }}. These cannot be
+      changed by the playbook. Use another vm_name, or correct the configuration.
+    quiet: true
+
+- name: Work out what has to change
+  ansible.builtin.set_fact:
+    vm_settings_differ: >-
+      {{ vm_current.cpus | int != vm_cpus | int or vm_current.memory | int != vm_memory_mib | int
+         or vm_current.network != vm_network or vm_current.interface != vm_interface }}
+    vm_needs_iso: "{{ vm_os != 'macos' and (vm_attach_iso | bool or vm_created | default(false)) }}"
+    vm_shares_differ: "{{ vm_current_shares | map('realpath') | sort != vm_host_shares | map('realpath') | sort }}"
+
+- name: Check that the VM is stopped before changing it
+  ansible.builtin.assert:
+    that: vm_current.status == 'stopped'
+    fail_msg: "Shut down '{{ vm_name }}' first. Its settings differ from the configuration and cannot change while it runs"
+    quiet: true
+  when: vm_settings_differ or vm_shares_differ or vm_needs_iso
+
+- name: Attach the installer image
+  ansible.builtin.command:
+    argv: [osascript, "{{ role_path }}/files/attach_iso.applescript", "{{ vm_uuid }}", "{{ vm_iso_path }}"]
+  changed_when: true
+  when:
+    - vm_needs_iso
+    - not vm_kickstart
+
+- name: Update CPU, memory and network
+  ansible.builtin.command:
+    argv:
+      - osascript
+      - "{{ role_path }}/files/update_vm.applescript"
+      - "{{ vm_uuid }}"
+      - "{{ vm_cpus }}"
+      - "{{ vm_memory_mib }}"
+      - "{{ vm_network }}"
+      - "{{ vm_interface }}"
+  changed_when: true
+  when: vm_settings_differ
+
+- name: Update the shared folders
+  ansible.builtin.command:
+    argv: "{{ ['osascript', role_path ~ '/files/set_shares.applescript', vm_uuid] + vm_host_shares }}"
+  changed_when: true
+  when: vm_shares_differ
+
+- name: Install the guest unattended
+  ansible.builtin.include_tasks: kickstart_install.yml
+  when:
+    - vm_needs_iso
+    - vm_kickstart
+    - not ansible_check_mode
+
+- name: Start the VM
+  ansible.builtin.command:
+    argv: ["{{ vm_utmctl }}", start, "{{ vm_uuid }}"]
+  changed_when: true
+  when:
+    - vm_start
+    - vm_current.status == 'stopped'

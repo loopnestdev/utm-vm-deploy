@@ -1,0 +1,12 @@
+---
+guest_shares: []
+guest_share_root: ""
+
+# enforcing or permissive. Empty leaves SELinux as it is
+guest_selinux: ""
+
+# UTM presents every shared folder through one device, mounted here
+guest_base_mount: /mnt/utm
+
+# A share without a mount_point is mounted at <guest_mount_parent>/<folder name>
+guest_mount_parent: /mnt

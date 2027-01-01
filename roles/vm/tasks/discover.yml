@@ -1,0 +1,32 @@
+---
+- name: Check access to UTM
+  ansible.builtin.import_tasks: access.yml
+
+- name: Find the VM
+  ansible.builtin.import_tasks: find.yml
+
+- name: Check that the installer image exists
+  ansible.builtin.assert:
+    that: vm_reg_iso.stat.exists
+    fail_msg: "Installer image not found: {{ vm_iso_path }}"
+    quiet: true
+  when:
+    - not vm_exists or vm_attach_iso | bool
+    - vm_iso_path | length > 0
+
+- name: Look for a bundle at the target location
+  ansible.builtin.stat:
+    path: "{{ vm_bundle }}"
+    get_checksum: false
+  register: vm_reg_bundle
+  when: vm_bundle | length > 0
+
+- name: Check that nothing would be overwritten
+  ansible.builtin.assert:
+    that: not vm_reg_bundle.stat.exists
+    fail_msg: >-
+      {{ vm_bundle }} already exists but is not in UTM. Open it in UTM to use it, or move it away to create a new VM.
+    quiet: true
+  when:
+    - not vm_exists
+    - vm_bundle | length > 0

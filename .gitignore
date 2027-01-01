@@ -72,3 +72,6 @@ tmp/
 
 # release-detect.yml output (CI child pipeline)
 /release.yml
+
+# Local git hooks
+.githooks/

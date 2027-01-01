@@ -1,0 +1,132 @@
+---
+- name: Read the host's CPU count, memory and architecture
+  ansible.builtin.command:
+    argv: [sysctl, -n, hw.ncpu, hw.memsize, hw.machine]
+  register: vm_reg_host
+  changed_when: false
+  check_mode: false
+
+- name: Check the VM name
+  ansible.builtin.assert:
+    that: vm_name is match('^[A-Za-z0-9][A-Za-z0-9 ._()-]*$')
+    fail_msg: vm_name must start with a letter or digit and use only letters, digits, spaces and . _ ( ) -
+    quiet: true
+
+- name: Check the VM size against this Mac
+  ansible.builtin.assert:
+    that:
+      - vm_cpus | int >= 1
+      - vm_cpus | int <= vm_host_cpus
+      - vm_memory_mib | int >= 512
+      - vm_memory_mib | int < vm_host_memory_mib
+      - vm_disk_gib | int >= 1
+    fail_msg: >-
+      vm_cpus must be 1 to {{ vm_host_cpus }}, vm_memory_mib at least 512 and below {{ vm_host_memory_mib }},
+      and vm_disk_gib at least 1
+    quiet: true
+  vars:
+    vm_host_cpus: "{{ vm_reg_host.stdout_lines[0] | int }}"
+    vm_host_memory_mib: "{{ vm_reg_host.stdout_lines[1] | int // 1048576 }}"
+
+- name: Check that macOS guests use Apple Virtualization
+  ansible.builtin.assert:
+    that:
+      - vm_hypervisor == 'apple'
+      - vm_reg_host.stdout_lines[2] == 'arm64'
+    fail_msg: "macOS guests need an Apple silicon Mac and vm_hypervisor: apple"
+    quiet: true
+  when: vm_os == 'macos'
+
+- name: Check that Windows guests use QEMU
+  ansible.builtin.assert:
+    that: vm_hypervisor == 'qemu'
+    fail_msg: "Windows guests need vm_hypervisor: qemu"
+    quiet: true
+  when: vm_os == 'windows'
+
+- name: Check that an installer image is set
+  ansible.builtin.assert:
+    that: vm_iso_path | length > 0
+    fail_msg: "vm_iso is required for {{ vm_os }} guests"
+    quiet: true
+  when: vm_os != 'macos'
+
+- name: Check the unattended installation settings
+  ansible.builtin.include_tasks: kickstart_validate.yml
+  when: vm_kickstart
+
+- name: Check that shared folders have different names
+  ansible.builtin.assert:
+    that: vm_share_paths | map('basename') | unique | length == vm_share_paths | length
+    fail_msg: Shared folders must have different names, because the guest sees only the last part of each path
+    quiet: true
+
+- name: Check that vm_share_root is only used with QEMU
+  ansible.builtin.assert:
+    that: vm_hypervisor == 'qemu'
+    fail_msg: vm_share_root is only for QEMU. Apple Virtualization shares each folder separately
+    quiet: true
+  when: vm_share_root_path | length > 0
+
+- name: Check that QEMU guests share a single folder
+  ansible.builtin.assert:
+    that: vm_host_shares | length <= 1
+    fail_msg: >-
+      UTM can share only one folder with a QEMU guest. Use vm_hypervisor: apple, or set vm_share_root to a parent
+      of all the folders. The guest can then read and write everything in that parent.
+    quiet: true
+  when: vm_hypervisor == 'qemu'
+
+- name: Check that each shared folder is inside vm_share_root
+  ansible.builtin.assert:
+    that: (item ~ '/').startswith(vm_share_root_path ~ '/')
+    fail_msg: "{{ item }} is not inside vm_share_root ({{ vm_share_root_path }})"
+    quiet: true
+  loop: "{{ vm_share_paths if vm_share_root_path else [] }}"
+
+- name: Look up the installer image
+  ansible.builtin.stat:
+    path: "{{ vm_iso_path }}"
+    get_checksum: false
+  register: vm_reg_iso
+  when: vm_iso_path | length > 0
+
+- name: Look up the folders
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    get_checksum: false
+  loop: "{{ vm_host_shares + vm_share_paths }}"
+  register: vm_reg_folders
+
+- name: Check that the folders exist
+  ansible.builtin.assert:
+    that: item.stat.isdir | default(false)
+    fail_msg: "Shared folder not found: {{ item.item }}"
+    quiet: true
+  loop: "{{ vm_reg_folders.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Find the Wi-Fi interface
+  ansible.builtin.command:
+    argv: [networksetup, -listallhardwareports]
+  register: vm_reg_ports
+  changed_when: false
+  check_mode: false
+  when:
+    - vm_network == 'bridged'
+    - not vm_bridge_interface
+
+- name: Choose the bridge interface
+  ansible.builtin.set_fact:
+    vm_interface: >-
+      {{ '' if vm_network != 'bridged'
+         else vm_bridge_interface if vm_bridge_interface
+         else vm_reg_ports.stdout | regex_search('Hardware Port: Wi-Fi\nDevice: (\S+)', '\1') | default([''], true) | first }}
+
+- name: Check that a bridge interface was found
+  ansible.builtin.assert:
+    that: vm_interface | length > 0
+    fail_msg: "This Mac has no Wi-Fi interface. Set vm_bridge_interface, for example en0"
+    quiet: true
+  when: vm_network == 'bridged'

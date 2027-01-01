@@ -1,0 +1,13 @@
+---
+# bindfs does not bring mount.fuse with it on Fedora and RHEL, where the fuse package has it
+guest_packages: "{{ ['bindfs', 'fuse'] if ansible_facts['os_family'] == 'RedHat' else ['bindfs'] }}"
+
+guest_fs:
+  apple:
+    type: virtiofs
+    module: virtiofs
+    opts: rw,nofail
+  qemu:
+    type: 9p
+    module: 9pnet_virtio
+    opts: trans=virtio,version=9p2000.L,rw,nofail,_netdev

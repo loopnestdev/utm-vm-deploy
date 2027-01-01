@@ -1,0 +1,138 @@
+---
+# kickstart_install.yml:
+#   - Attaches the installer and a small disk labelled OEMDRV that holds ks.cfg, which Fedora's installer reads by itself
+#   - Starts the VM from that disk, whose copy of the installer's boot menu picks "Install Fedora" after 5 seconds
+#   - Waits for the installer to power the VM off, then removes both, so the installer can never run a second time
+- name: Create a private folder for the answer disk
+  ansible.builtin.tempfile:
+    state: directory
+    prefix: utm-vm-ks-
+  register: vm_reg_ks
+
+- name: Create the source folder
+  ansible.builtin.file:
+    path: "{{ vm_reg_ks.path }}/source"
+    state: directory
+    mode: "0700"
+
+- name: Write the answer file
+  ansible.builtin.template:
+    src: ks.cfg.j2
+    dest: "{{ vm_reg_ks.path }}/source/ks.cfg"
+    mode: "0600"
+  no_log: true
+
+# The installer's own boot menu waits 60 seconds, then checks the whole ISO before installing:
+#   - Copying the boot files to the answer disk lets it start the VM with a changed menu, and leaves the ISO as it is
+#   - The copied menu still loads the installer from the ISO, which it finds by label
+#   - An ISO without these files starts from its own menu instead
+- name: Copy the boot files out of the installer
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/tar
+      - -xf
+      - "{{ vm_iso_path }}"
+      - -C
+      - "{{ vm_reg_ks.path }}/source"
+      - images/efiboot.img
+      - EFI/BOOT/grub.cfg
+    creates: "{{ vm_reg_ks.path }}/source/EFI/BOOT/grub.cfg"
+  register: vm_reg_ks_boot
+  failed_when: false
+
+- name: Make the boot menu choose "Install Fedora" after 5 seconds
+  ansible.builtin.replace:
+    path: "{{ vm_reg_ks.path }}/source/EFI/BOOT/grub.cfg"
+    regexp: "{{ item.regexp }}"
+    replace: "{{ item.replace }}"
+    mode: "0600"
+  loop:
+    - { regexp: '^set default=.*$', replace: 'set default="0"' }
+    - { regexp: '^set timeout=.*$', replace: 'set timeout=5' }
+  loop_control:
+    label: "{{ item.replace }}"
+  when: vm_reg_ks_boot.rc == 0
+
+- name: Say when the installer's own boot menu is used
+  ansible.builtin.debug:
+    msg: >-
+      {{ vm_iso_path | basename }} does not have the expected boot files, so the installer starts from its own menu.
+      To skip its wait, choose "Install Fedora" in the VM's window.
+  when: vm_reg_ks_boot.rc != 0
+
+- name: Read the size of the boot image
+  ansible.builtin.stat:
+    path: "{{ vm_reg_ks.path }}/source/images/efiboot.img"
+    get_checksum: false
+  register: vm_reg_ks_efiboot
+
+# Without -boot-load-size, hdiutil records the boot image as 2 KB long, and the VM skips the disk
+- name: Build the answer disk
+  ansible.builtin.command:
+    argv: "{{ vm_ks_build + (vm_ks_boot if vm_reg_ks_boot.rc == 0 else []) + [vm_reg_ks.path ~ '/source'] }}"
+    creates: "{{ vm_reg_ks.path }}/OEMDRV.iso"
+  vars:
+    vm_ks_build:
+      - hdiutil
+      - makehybrid
+      - -iso
+      - -joliet
+      - -iso-volume-name
+      - OEMDRV
+      - -joliet-volume-name
+      - OEMDRV
+      - -o
+      - "{{ vm_reg_ks.path }}/OEMDRV.iso"
+    vm_ks_boot:
+      - -eltorito-boot
+      - "{{ vm_reg_ks.path }}/source/images/efiboot.img"
+      - -no-emul-boot
+      - -boot-load-size
+      - "{{ vm_reg_ks_efiboot.stat.size | default(0) // 512 }}"
+      - -eltorito-platform
+      - "0xEF"
+
+# UTM starts a VM from the first drive that can boot, so the answer disk goes before the installer
+- name: Attach the answer disk and the installer
+  ansible.builtin.command:
+    argv:
+      - osascript
+      - "{{ role_path }}/files/attach_iso.applescript"
+      - "{{ vm_uuid }}"
+      - "{{ vm_reg_ks.path }}/OEMDRV.iso"
+      - "{{ vm_iso_path }}"
+  changed_when: true
+
+- name: Start the installation
+  ansible.builtin.command:
+    argv: ["{{ vm_utmctl }}", start, "{{ vm_uuid }}"]
+  changed_when: true
+
+- name: Wait for the installer to finish and power off
+  ansible.builtin.command:
+    argv: ["{{ vm_utmctl }}", status, "{{ vm_uuid }}"]
+  register: vm_reg_ks_status
+  changed_when: false
+  failed_when: false
+  until: vm_reg_ks_status.stdout | trim == 'stopped'
+  retries: "{{ vm_kickstart_retries }}"
+  delay: "{{ vm_kickstart_delay }}"
+
+- name: Check that the installation finished
+  ansible.builtin.assert:
+    that: vm_reg_ks_status.stdout | trim == 'stopped'
+    fail_msg: >-
+      '{{ vm_name }}' is still running after {{ (vm_kickstart_retries | int * vm_kickstart_delay | int) // 60 }} minutes.
+      Look at its window for an installer error.
+      The answer disk is in {{ vm_reg_ks.path }}.
+    quiet: true
+
+- name: Remove the installer and the answer disk from the VM
+  ansible.builtin.command:
+    argv: [osascript, "{{ role_path }}/files/detach_isos.applescript", "{{ vm_uuid }}"]
+  changed_when: true
+
+- name: Delete the answer disk
+  ansible.builtin.file:
+    path: "{{ vm_reg_ks.path }}"
+    state: absent

@@ -1,0 +1,66 @@
+---
+# main.yml:
+#   - Mounts the UTM share at guest_base_mount, then presents each folder at its own mount point with bindfs
+#   - bindfs is needed because files arrive owned by the Mac user's ID (usually 501), which the guest user cannot write as
+#   - /etc/fstab needs the mount.fuse helper to start bindfs; without it, mounting fails with "fuse: Unknown parameter 'map'"
+#   - All mounts go in /etc/fstab with nofail, so a missing share never blocks boot
+- name: Allow SSH through the firewall
+  ansible.builtin.import_tasks: firewall.yml
+
+- name: Set the SELinux mode
+  ansible.posix.selinux:
+    policy: targeted
+    state: "{{ guest_selinux }}"
+  when:
+    - guest_selinux | length > 0
+    - ansible_facts['selinux']['status'] | default('disabled') == 'enabled'
+
+- name: Mount the shared folders
+  when: guest_shares | length > 0
+  become: true
+  block:
+    - name: Install the sharing packages
+      ansible.builtin.package:
+        name: "{{ guest_packages }}"
+        state: present
+        update_cache: "{{ true if ansible_facts['pkg_mgr'] in ['apt', 'apk', 'pacman'] else omit }}"
+
+    - name: Load the filesystem driver
+      ansible.builtin.include_tasks: driver.yml
+
+    - name: Read the guest user's IDs
+      ansible.builtin.getent:
+        database: passwd
+        key: "{{ ansible_user }}"
+
+    - name: Mount the UTM share at boot
+      ansible.posix.mount:
+        path: "{{ guest_base_mount }}"
+        src: share
+        fstype: "{{ guest_fs[guest_hypervisor].type }}"
+        opts: "{{ guest_fs[guest_hypervisor].opts }}"
+        state: mounted
+
+    - name: Mount each folder at boot
+      ansible.posix.mount:
+        path: "{{ item.mount_point | default(guest_mount_parent ~ '/' ~ (guest_path | basename), true) }}"
+        src: "{{ guest_base_mount ~ guest_subpath }}"
+        fstype: fuse.bindfs
+        opts: "{{ guest_opts }}"
+        state: mounted
+      loop: "{{ guest_shares }}"
+      loop_control:
+        label: "{{ item.path }}"
+      vars:
+        # Filters run on the Mac, so ~ expands to the home folder there
+        guest_path: "{{ item.path | expanduser | regex_replace('/+$', '') }}"
+        guest_root: "{{ guest_share_root | expanduser | regex_replace('/+$', '') }}"
+        # Apple shows each folder by name; QEMU shows the contents of the single shared folder
+        guest_subpath: >-
+          {{ '/' ~ (guest_path | basename) if guest_hypervisor == 'apple'
+             else guest_path[guest_root | length:] if guest_root
+             else '' }}
+        guest_ids: "{{ ansible_facts['getent_passwd'][ansible_user] }}"
+        guest_opts: >-
+          map={{ guest_host_uid }}/{{ guest_ids[1] }}:@{{ guest_host_gid }}/@{{ guest_ids[2] }},{{
+          'ro' if item.read_only | default(false) else 'rw' }},nofail,_netdev,x-systemd.requires-mounts-for={{ guest_base_mount }}

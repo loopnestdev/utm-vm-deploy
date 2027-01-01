@@ -1,0 +1,27 @@
+---
+# guest.yml:
+#   - Installs the sharing packages in a Linux guest and mounts the shared folders at boot
+#   - Allows SSH through firewalld and sets the SELinux mode, where the guest has them
+#   - Run it once the OS is installed and reachable over SSH
+#   - Usage: ansible-playbook playbooks/guest.yml -e @vms/<name>.yml --ask-pass --ask-become-pass
+- name: Locate the guest
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Find the guest address and add it to the inventory
+      ansible.builtin.include_role:
+        name: vm
+        tasks_from: guest_address
+
+- name: Configure shared folders in the Linux guest
+  hosts: utm_guest
+  gather_facts: true
+  become: true
+  roles:
+    - role: guest
+      vars:
+        guest_hypervisor: "{{ vm_hypervisor }}"
+        guest_shares: "{{ vm_shares | default([], true) }}"
+        guest_share_root: "{{ vm_share_root | default('', true) }}"
+        guest_selinux: "{{ vm_selinux | default('', true) }}"

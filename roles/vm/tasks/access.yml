@@ -1,0 +1,23 @@
+---
+- name: Check that UTM can be automated
+  ansible.builtin.command:
+    argv: [osascript, -e, 'tell application "UTM" to get UTM version']
+  register: vm_reg_version
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Explain how to allow automation
+  ansible.builtin.fail:
+    msg: >-
+      macOS did not let this app control UTM. Open System Settings > Privacy & Security > Automation, turn on UTM
+      under the app you run Ansible from, and run the playbook again. Automation does not work over SSH.
+  when: "'-1743' in vm_reg_version.stderr"
+
+- name: Check the UTM version
+  ansible.builtin.assert:
+    that:
+      - vm_reg_version.rc == 0
+      - vm_reg_version.stdout is version('5.0', '>=')
+    fail_msg: "UTM 5.0 or later is required. {{ vm_reg_version.stderr | default(vm_reg_version.stdout, true) }}"
+    quiet: true

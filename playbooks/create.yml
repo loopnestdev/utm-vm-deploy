@@ -1,0 +1,10 @@
+---
+# create.yml:
+#   - Creates the VM described by a config file, or updates it if it already exists
+#   - Usage: ansible-playbook playbooks/create.yml -e @vms/<name>.yml
+- name: Create or update a UTM virtual machine
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  roles:
+    - role: vm
