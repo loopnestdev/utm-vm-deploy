@@ -1,0 +1,74 @@
+# OS
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# Editor / IDE
+.vscode/
+.idea/
+.claude/
+*.swp
+*.swo
+*~
+
+# Shell script artifacts
+*.log
+*.tmp
+*.bak
+*.orig
+**/*copy.*
+
+# Credentials & secrets - never commit these
+*.env
+.env
+.env.*
+!*.env.sample
+!.env.example
+*_credentials.json
+*_service_account.json
+*.key
+*.pem
+*.p12
+*.pfx
+secrets/
+.secrets/
+kubeconfig
+*kubeconfig*.yaml
+
+# GCP / gcloud
+.config/gcloud/
+gcloud-service-key.json
+application_default_credentials.json
+
+# Python (Ansible filter plugins)
+__pycache__/
+*.pyc
+
+# Terraform (if used alongside scripts)
+**/.terraform/
+*.tfstate
+*.tfstate.backup
+*.tfvars
+!*.tfvars.example
+.terraform.lock.hcl
+
+# Helm
+charts/**/charts/
+*.tgz
+
+# GDC console download, baked into docker/ci-runner-gdcloud only
+gdcloud_cli.tar.gz
+
+# Output / generated
+output/
+dist/
+build/
+tmp/
+
+# release-detect.yml output (CI child pipeline)
+/release.yml
