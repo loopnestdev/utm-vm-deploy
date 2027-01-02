@@ -137,6 +137,21 @@ For the shared folders, it installs `bindfs` (and `fuse` on Fedora and RHEL) and
 - `read_only` is applied inside the guest. An administrator in the guest can still write to the folder.
 - Removing a folder from `vm_shares` stops UTM sharing it, but its line stays in the guest's `/etc/fstab`.
 
+### Connect with remote desktop
+
+Set `vm_remote_desktop: true` to use the GNOME desktop of a guest, such as Fedora Workstation, from **Windows App** on your Mac. The app is free in the App Store. It was called Microsoft Remote Desktop before.
+
+1. Run `guest.yml`. The first time, it asks you to choose a remote desktop password. Use a different one from the login password, because GNOME stores it in the guest in a form that the guest's administrator can read.
+2. In Windows App, import `output/<vm_name>.rdp`, which the playbook created. Use this file instead of adding the PC by hand: it has the setting `use redirection server name:i:1`, which GNOME needs.
+3. Connect, and log in with `vm_guest_user` and the remote desktop password. Accept the certificate warning if the name or address is your VM's. The guest makes its own certificate.
+4. Log in again on the GNOME login screen, with the user's normal password.
+
+- Nobody has to be logged in to the VM, and remote desktop starts at every boot. Log out in the VM's own window before you connect.
+- If GNOME asks for a password to update firmware information, choose **Cancel**.
+- On a `bridged` network, every device on your network can reach port 3389, so choose a strong password.
+- To change the password, set `vm_rdp_password` in the encrypted file described below and run `guest.yml` again.
+- Setting `vm_remote_desktop` back to `false` does not turn it off. Run `sudo systemctl disable --now gnome-remote-desktop` in the guest.
+
 ### Save the guest password
 
 To run `guest.yml` without typing the guest password each time, keep it in a file encrypted with Ansible Vault. Git ignores the `secrets/` folder. Never put the password in `vms/`, because those files are plain text.
@@ -157,6 +172,8 @@ To run `guest.yml` without typing the guest password each time, keep it in a fil
    ansible_password: 'your-guest-password'
    ansible_become_password: "{{ ansible_password }}"
    ```
+
+   If you use remote desktop, you can also add `vm_rdp_password: 'your-remote-desktop-password'`.
 
 3. Run the playbook with both files. It asks only for the vault password.
 
@@ -189,6 +206,7 @@ macOS guests need no setup: shared folders appear under `/Volumes/My Shared File
 | `vm_start` | Default `true` | Yes |
 | `vm_guest_user`, `vm_guest_host` | SSH login for `guest.yml` | Yes |
 | `vm_selinux` | `enforcing`, `permissive`, default the guest's own | Yes, with `guest.yml` |
+| `vm_remote_desktop` | Default `false`. Needs a guest with GNOME | Yes, with `guest.yml` |
 | `vm_kickstart` and its options | See `linux.example.yml` | No |
 
 Shut the VM down before changing its settings. The playbook stops with a message if it is running.
@@ -218,8 +236,9 @@ Linux VMs on Apple Virtualization use a staging VM even without `vm_location`. U
 | Path | Purpose |
 | --- | --- |
 | `playbooks/create.yml` | Create or update a VM |
-| `playbooks/guest.yml` | Mount shared folders in a Linux guest, and set its firewall and SELinux mode |
+| `playbooks/guest.yml` | Mount shared folders in a Linux guest, set its firewall and SELinux mode, and turn on remote desktop |
 | `roles/vm` | Everything that talks to UTM |
 | `roles/guest` | Packages and mounts inside Linux |
 | `vms/` | One config file per VM |
+| `output/` | Connection files for Windows App. Not in git |
 | `secrets/` | Encrypted guest passwords, if you save them. Not in git |

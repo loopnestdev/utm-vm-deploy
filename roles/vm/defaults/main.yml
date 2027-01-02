@@ -33,6 +33,9 @@ vm_hide_secrets: true
 # SELinux mode in the guest. Empty keeps the guest's own setting
 vm_selinux: ""
 
+# Set up remote desktop in the guest. Applied by guest.yml
+vm_remote_desktop: false
+
 # vm_guest_user is used by Kickstart and guest.yml, vm_guest_host only by guest.yml
 vm_guest_host: ""
 vm_guest_user: ""
