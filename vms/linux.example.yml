@@ -131,6 +131,16 @@ vm_guest_user: dev
 #
 # vm_selinux: permissive
 
+# vm_remote_desktop:
+# Rules:
+#   Required?              No. Needs a guest with the GNOME desktop, such as Fedora Workstation.
+#   Format:                vm_remote_desktop: true or false
+#   Default:               false
+#   Permission Required:   None. It opens port 3389 in the guest, to your whole network when vm_network is bridged
+#   Purpose:               Use the guest's GNOME desktop from Windows App on the Mac. Applied by guest.yml, which asks for a password.
+#
+# vm_remote_desktop: true
+
 # ── Unattended Fedora installation ───────────────────────────────────────────
 
 # vm_kickstart:

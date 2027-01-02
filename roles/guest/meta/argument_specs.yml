@@ -27,6 +27,16 @@ argument_specs:
         type: str
         choices: ["", enforcing, permissive]
         description: SELinux mode. Empty leaves it as it is.
+      guest_remote_desktop:
+        type: bool
+        description: Turn on GNOME Remote Desktop, and allow port 3389 through firewalld.
+      guest_rdp_password:
+        type: str
+        no_log: true
+        description: RDP password. When empty, the playbook asks for one if none is set.
+      guest_rdp_file:
+        type: str
+        description: Connection file to write on the Mac for Windows App.
       guest_base_mount:
         type: path
         description: Where the whole UTM share is mounted.

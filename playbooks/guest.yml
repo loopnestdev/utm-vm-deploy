@@ -2,6 +2,7 @@
 # guest.yml:
 #   - Installs the sharing packages in a Linux guest and mounts the shared folders at boot
 #   - Allows SSH through firewalld and sets the SELinux mode, where the guest has them
+#   - Sets up remote desktop when vm_remote_desktop is true
 #   - Run it once the OS is installed and reachable over SSH
 #   - Usage: ansible-playbook playbooks/guest.yml -e @vms/<name>.yml --ask-pass --ask-become-pass
 - name: Locate the guest
@@ -25,3 +26,6 @@
         guest_shares: "{{ vm_shares | default([], true) }}"
         guest_share_root: "{{ vm_share_root | default('', true) }}"
         guest_selinux: "{{ vm_selinux | default('', true) }}"
+        guest_remote_desktop: "{{ vm_remote_desktop | default(false, true) | bool }}"
+        guest_rdp_password: "{{ vm_rdp_password | default('', true) }}"
+        guest_rdp_file: "{{ playbook_dir | dirname }}/output/{{ vm_name }}.rdp"

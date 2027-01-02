@@ -2,6 +2,10 @@
 # bindfs does not bring mount.fuse with it on Fedora and RHEL, where the fuse package has it
 guest_packages: "{{ ['bindfs', 'fuse'] if ansible_facts['os_family'] == 'RedHat' else ['bindfs'] }}"
 
+# The account and home folder that GNOME Remote Desktop creates for its system service
+guest_rdp_account: gnome-remote-desktop
+guest_rdp_dir: /var/lib/gnome-remote-desktop/.local/share/gnome-remote-desktop
+
 guest_fs:
   apple:
     type: virtiofs

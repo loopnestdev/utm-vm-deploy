@@ -37,3 +37,6 @@ vm_shares:
 vm_kickstart: true
 vm_guest_user: fedora
 vm_selinux: permissive
+
+# ── Remote desktop ──
+vm_remote_desktop: true

@@ -15,6 +15,10 @@
     - guest_selinux | length > 0
     - ansible_facts['selinux']['status'] | default('disabled') == 'enabled'
 
+- name: Set up remote desktop
+  ansible.builtin.include_tasks: remote_desktop.yml
+  when: guest_remote_desktop
+
 - name: Mount the shared folders
   when: guest_shares | length > 0
   become: true

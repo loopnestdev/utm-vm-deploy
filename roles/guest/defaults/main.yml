@@ -5,6 +5,13 @@ guest_share_root: ""
 # enforcing or permissive. Empty leaves SELinux as it is
 guest_selinux: ""
 
+# Remote desktop over RDP, with GNOME Remote Desktop. An empty password is asked for once
+guest_remote_desktop: false
+guest_rdp_password: ""
+
+# Connection file to write on the Mac. Empty writes none
+guest_rdp_file: ""
+
 # UTM presents every shared folder through one device, mounted here
 guest_base_mount: /mnt/utm
 

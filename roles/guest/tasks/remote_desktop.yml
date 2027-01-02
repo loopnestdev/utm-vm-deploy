@@ -1,0 +1,184 @@
+---
+# remote_desktop.yml:
+#   - Turns on the "Remote Login" mode of GNOME Remote Desktop, so the guest can be used over RDP with nobody logged in
+#   - An RDP password opens the connection, then the guest's own login screen asks for the user's password
+#   - Asks for the RDP password only when none is set yet, or uses guest_rdp_password
+- name: Check that the guest uses GNOME
+  ansible.builtin.assert:
+    that: "'gdm.service' in ansible_facts['services']"
+    fail_msg: vm_remote_desktop needs a guest with the GNOME desktop, such as Fedora Workstation
+    quiet: true
+
+- name: Install GNOME Remote Desktop
+  ansible.builtin.package:
+    name: [gnome-remote-desktop, openssl]
+    state: present
+
+- name: Read the current remote desktop settings
+  ansible.builtin.command:
+    argv: [grdctl, --system, status, --show-credentials]
+  environment:
+    LC_ALL: C.UTF-8
+  register: guest_reg_rdp
+  changed_when: false
+  check_mode: false
+  no_log: true
+
+- name: Work out what has to change
+  ansible.builtin.set_fact:
+    guest_rdp_needs_password: >-
+      {{ ('Username: ' ~ ansible_user) not in guest_rdp_lines
+         or (guest_rdp_password | length > 0 and ('Password: ' ~ guest_rdp_password) not in guest_rdp_lines) }}
+    guest_rdp_enabled: "{{ 'Status: enabled' in guest_rdp_lines }}"
+    guest_rdp_has_cert: "{{ ('TLS certificate: ' ~ guest_rdp_dir ~ '/rdp-tls.crt') in guest_rdp_lines }}"
+  vars:
+    guest_rdp_lines: "{{ guest_reg_rdp.stdout_lines | map('trim') | list }}"
+  no_log: true
+
+- name: Ask for the RDP password
+  ansible.builtin.pause:
+    prompt: "{{ item }}"
+    echo: false
+  loop:
+    - "Choose a remote desktop password for {{ ansible_user }}, different from the login password"
+    - Type the password again
+  register: guest_reg_rdp_password
+  no_log: true
+  when:
+    - guest_rdp_needs_password
+    - guest_rdp_password | length == 0
+    - not ansible_check_mode
+
+- name: Check the RDP password
+  ansible.builtin.assert:
+    that:
+      - guest_reg_rdp_password.results[0].user_input | default('') | length > 0
+      - guest_reg_rdp_password.results[0].user_input == guest_reg_rdp_password.results[1].user_input
+    fail_msg: The passwords are empty or do not match. Run the playbook again
+    quiet: true
+  when: guest_reg_rdp_password is not skipped
+
+- name: Create the certificate folder
+  ansible.builtin.file:
+    path: "{{ guest_rdp_dir }}"
+    state: directory
+    owner: "{{ guest_rdp_account }}"
+    group: "{{ guest_rdp_account }}"
+    mode: "0700"
+
+- name: Create a certificate for encrypted connections
+  ansible.builtin.command:
+    argv:
+      - openssl
+      - req
+      - -x509
+      - -newkey
+      - rsa:3072
+      - -nodes
+      - -days
+      - "3650"
+      - -subj
+      - "/CN={{ ansible_facts['hostname'] }}"
+      - -keyout
+      - "{{ guest_rdp_dir }}/rdp-tls.key"
+      - -out
+      - "{{ guest_rdp_dir }}/rdp-tls.crt"
+    creates: "{{ guest_rdp_dir }}/rdp-tls.crt"
+
+- name: Let only the remote desktop service read the certificate
+  ansible.builtin.file:
+    path: "{{ guest_rdp_dir }}/{{ item }}"
+    owner: "{{ guest_rdp_account }}"
+    group: "{{ guest_rdp_account }}"
+    mode: "0600"
+  loop: [rdp-tls.key, rdp-tls.crt]
+  when: not ansible_check_mode
+
+- name: Use the certificate
+  ansible.builtin.command:
+    argv: [grdctl, --system, rdp, "{{ item.command }}", "{{ guest_rdp_dir }}/{{ item.file }}"]
+  loop:
+    - { command: set-tls-key, file: rdp-tls.key }
+    - { command: set-tls-cert, file: rdp-tls.crt }
+  loop_control:
+    label: "{{ item.file }}"
+  changed_when: true
+  when: not guest_rdp_has_cert
+
+# The password goes in through standard input, because other users in the guest can see command arguments
+- name: Set the RDP user and password
+  ansible.builtin.command:
+    argv: [grdctl, --system, rdp, set-credentials, "{{ ansible_user }}"]
+    stdin: "{{ guest_rdp_password if guest_rdp_password else guest_reg_rdp_password.results[0].user_input }}"
+  changed_when: true
+  no_log: true
+  when: guest_rdp_needs_password
+
+# grdctl reports success even when it stores nothing
+- name: Read the stored RDP user
+  ansible.builtin.command:
+    argv: [grdctl, --system, status, --show-credentials]
+  environment:
+    LC_ALL: C.UTF-8
+  register: guest_reg_rdp_saved
+  changed_when: false
+  no_log: true
+  when: guest_rdp_needs_password
+
+- name: Check that the RDP password was stored
+  ansible.builtin.assert:
+    that:
+      - "('Username: ' ~ ansible_user) in guest_rdp_lines"
+      - "'Password: (null)' not in guest_rdp_lines"
+      - "'Password: (empty)' not in guest_rdp_lines"
+    fail_msg: GNOME Remote Desktop did not store the RDP password
+    quiet: true
+  vars:
+    guest_rdp_lines: "{{ guest_reg_rdp_saved.stdout_lines | map('trim') | list }}"
+  when:
+    - guest_rdp_needs_password
+    - not ansible_check_mode
+
+- name: Turn on RDP
+  ansible.builtin.command:
+    argv: [grdctl, --system, rdp, enable]
+  changed_when: true
+  when: not guest_rdp_enabled
+
+# The service reads its password and certificate only when it starts
+- name: Start remote desktop now and at boot
+  ansible.builtin.service:
+    name: gnome-remote-desktop
+    state: "{{ 'restarted' if guest_rdp_needs_password or not guest_rdp_has_cert else 'started' }}"
+    enabled: true
+
+- name: Allow RDP through firewalld
+  ansible.posix.firewalld:
+    port: 3389/tcp
+    state: enabled
+    permanent: true
+    immediate: true
+  when: "'firewalld.service' in ansible_facts['services']"
+
+- name: Check that remote desktop answers
+  ansible.builtin.wait_for:
+    port: 3389
+    timeout: 30
+  when: not ansible_check_mode
+
+- name: Write the connection file for Windows App on this Mac
+  delegate_to: localhost
+  become: false
+  when: guest_rdp_file | length > 0
+  block:
+    - name: Create the folder for connection files
+      ansible.builtin.file:
+        path: "{{ guest_rdp_file | dirname }}"
+        state: directory
+        mode: "0755"
+
+    - name: Write the connection file
+      ansible.builtin.template:
+        src: connection.rdp.j2
+        dest: "{{ guest_rdp_file }}"
+        mode: "0600"
