@@ -75,3 +75,4 @@ tmp/
 
 # Local git hooks
 .githooks/
+**/fedora-dev.yml
